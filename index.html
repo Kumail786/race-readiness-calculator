@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Race Readiness Calculator — aitrainingplan.app concept</title>
+<meta name="description" content="Predict your race time and see if your training load says you're ready — Riegel projection adjusted by CTL/ATL/TSB form. A concept tool for aitrainingplan.app.">
+<meta property="og:title" content="Race Readiness Calculator">
+<meta property="og:description" content="Your race prediction, adjusted by what your last 6 weeks of training actually say about your form.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='80' font-size='80'>⏱</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0b0d;
+    --panel: #101215;
+    --line: #1e2126;
+    --text: #e8e6e1;
+    --muted: #878d96;
+    --volt: #d8ff3a;
+    --red: #ff5d4d;
+    --amber: #ffb03a;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Archivo', sans-serif;
+    min-height: 100vh;
+    /* faint track-lane diagonals */
+    background-image: repeating-linear-gradient(
+      -60deg,
+      transparent 0 120px,
+      rgba(255,255,255,0.015) 120px 122px
+    );
+  }
+  .wrap { max-width: 1060px; margin: 0 auto; padding: 40px 24px 80px; }
+
+  header { margin-bottom: 44px; animation: rise .5s ease both; }
+  .kicker {
+    font-family: 'IBM Plex Mono', monospace;
+    font-size: 12px; letter-spacing: .18em; text-transform: uppercase;
+    color: var(--volt); margin-bottom: 14px;
+  }
+  .kicker::before { content: "// "; opacity: .6; }
+  h1 {
+    font-weight: 900; font-size: clamp(34px, 5.5vw, 58px);
+    line-height: .98; letter-spacing: -.02em; text-transform: uppercase;
+  }
+  h1 em { font-style: normal; color: var(--volt); }
+  .sub { color: var(--muted); margin-top: 14px; max-width: 56ch; font-size: 15px; line-height: 1.55; }
+
+  .grid { display: grid; grid-template-columns: 5fr 7fr; gap: 20px; align-items: start; }
+  @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 26px;
+  }
+  .panel.in { animation: rise .5s ease .12s both; }
+  .panel.out { animation: rise .5s ease .22s both; }
+
+  .lbl {
+    display: block; font-size: 11px; letter-spacing: .14em; text-transform: uppercase;
+    color: var(--muted); margin: 0 0 7px; font-weight: 600;
+  }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 20px; }
+  input, select {
+    width: 100%; background: var(--bg); color: var(--text);
+    border: 1px solid var(--line); border-radius: 6px;
+    padding: 11px 12px; font-family: 'IBM Plex Mono', monospace; font-size: 15px;
+    transition: border-color .15s;
+  }
+  input:focus, select:focus { outline: none; border-color: var(--volt); }
+  fieldset { border: none; margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--line); }
+  legend {
+    float: left; width: 100%; font-size: 11px; letter-spacing: .14em;
+    text-transform: uppercase; color: var(--muted); font-weight: 600; margin-bottom: 12px;
+  }
+  .weeks { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+  .weeks input { padding: 10px 6px; text-align: center; font-size: 14px; }
+  .weeks .lbl { text-align: center; margin-bottom: 5px; font-size: 10px; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 10px; line-height: 1.5; }
+
+  /* results — timing-board readouts */
+  .readout { padding: 22px 26px; border-bottom: 1px solid var(--line); }
+  .readout:last-child { border-bottom: none; }
+  .panel.out { padding: 0; overflow: hidden; }
+  .big {
+    font-family: 'IBM Plex Mono', monospace; font-weight: 600;
+    font-size: clamp(40px, 6vw, 62px); line-height: 1.05; color: var(--volt);
+    font-variant-numeric: tabular-nums; letter-spacing: -.01em;
+  }
+  .mid {
+    font-family: 'IBM Plex Mono', monospace; font-weight: 500;
+    font-size: 26px; font-variant-numeric: tabular-nums;
+  }
+  .triple { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .triple .readout { border-bottom: none; border-right: 1px solid var(--line); }
+  .triple .readout:last-child { border-right: none; }
+  .triple-wrap { border-bottom: 1px solid var(--line); }
+  .verdict { font-weight: 800; font-size: 21px; text-transform: uppercase; letter-spacing: .01em; }
+  .verdict.good { color: var(--volt); }
+  .verdict.warn { color: var(--amber); }
+  .verdict.bad { color: var(--red); }
+  .why { color: var(--muted); font-size: 13.5px; line-height: 1.6; margin-top: 8px; }
+  .pace { color: var(--muted); font-family: 'IBM Plex Mono', monospace; font-size: 14px; margin-top: 6px; }
+
+  footer {
+    margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--line);
+    color: var(--muted); font-size: 12.5px; line-height: 1.7; max-width: 72ch;
+  }
+  footer a { color: var(--volt); text-decoration: none; }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="kicker">aitrainingplan.app &middot; concept tool</div>
+    <h1>Race Readiness<br><em>Calculator</em></h1>
+    <p class="sub">A prediction is only half the answer. This tool projects your race time with Riegel's formula, then checks it against your last six weeks of training load (CTL&thinsp;/&thinsp;ATL&thinsp;/&thinsp;TSB) — the same impulse-response model behind serious training platforms — to tell you whether your body will actually show up ready.</p>
+  </header>
+
+  <div class="grid">
+    <div class="panel in">
+      <div class="row">
+        <div>
+          <label class="lbl" for="rdist">Recent race</label>
+          <select id="rdist">
+            <option value="5">5K</option>
+            <option value="10" selected>10K</option>
+            <option value="21.0975">Half marathon</option>
+            <option value="42.195">Marathon</option>
+          </select>
+        </div>
+        <div>
+          <label class="lbl" for="rtime">Finish time</label>
+          <input id="rtime" type="text" inputmode="numeric" value="48:30" placeholder="hh:mm:ss">
+        </div>
+      </div>
+      <div class="row">
+        <div>
+          <label class="lbl" for="tdist">Target race</label>
+          <select id="tdist">
+            <option value="5">5K</option>
+            <option value="10">10K</option>
+            <option value="21.0975" selected>Half marathon</option>
+            <option value="42.195">Marathon</option>
+          </select>
+        </div>
+        <div>
+          <label class="lbl" for="intensity">Typical intensity</label>
+          <select id="intensity">
+            <option value="50">Mostly easy</option>
+            <option value="70" selected>Mixed / moderate</option>
+            <option value="90">Mostly hard</option>
+          </select>
+        </div>
+      </div>
+      <fieldset>
+        <legend>Training hours — last 6 weeks (oldest first)</legend>
+        <div class="weeks" id="weeks"></div>
+        <p class="hint">Hours of endurance training per week. We convert to a daily load and run it through 42-day (fitness) and 7-day (fatigue) exponentially-weighted averages.</p>
+      </fieldset>
+    </div>
+
+    <div class="panel out">
+      <div class="readout">
+        <span class="lbl">Predicted finish — <span id="tname">half marathon</span></span>
+        <div class="big" id="ptime">—</div>
+        <div class="pace" id="ppace"></div>
+      </div>
+      <div class="triple-wrap">
+        <div class="triple">
+          <div class="readout">
+            <span class="lbl">Fitness · CTL</span>
+            <div class="mid" id="ctl">—</div>
+          </div>
+          <div class="readout">
+            <span class="lbl">Fatigue · ATL</span>
+            <div class="mid" id="atl">—</div>
+          </div>
+          <div class="readout">
+            <span class="lbl">Form · TSB</span>
+            <div class="mid" id="tsb">—</div>
+          </div>
+        </div>
+      </div>
+      <div class="readout">
+        <span class="lbl">Readiness verdict</span>
+        <div class="verdict" id="verdict">—</div>
+        <p class="why" id="why"></p>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <p><strong>How it works:</strong> race projection uses Riegel's endurance model (T₂ = T₁ × (D₂/D₁)^1.06). Form uses the Banister/Coggan impulse-response approximation: CTL is a 42-day and ATL a 7-day exponentially-weighted average of daily training load; TSB = CTL − ATL. The prediction is nudged up to ±1.5% by your form band — an honest heuristic, not a promise. Estimates assume run-focused training.</p>
+    <p style="margin-top:10px">Independent concept demo built as a lead-magnet tool proposal for <a href="https://aitrainingplan.app">aitrainingplan.app</a> (not affiliated). Built in a 25-minute timed exercise.</p>
+  </footer>
+</div>
+
+<script>
+// ---------- helpers ----------
+const $ = id => document.getElementById(id);
+const NAMES = { "5": "5K", "10": "10K", "21.0975": "half marathon", "42.195": "marathon" };
+
+function parseTime(str) {
+  const parts = str.trim().split(":").map(Number);
+  if (parts.some(isNaN) || parts.length < 2 || parts.length > 3) return null;
+  const [a, b, c] = parts;
+  return parts.length === 3 ? a * 3600 + b * 60 + c : a * 60 + b;
+}
+function fmtTime(sec) {
+  sec = Math.round(sec);
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  const pad = n => String(n).padStart(2, "0");
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+}
+
+// ---------- models ----------
+// Riegel (1981): time scales with distance^1.06 for trained endurance athletes.
+function riegel(t1, d1, d2) { return t1 * Math.pow(d2 / d1, 1.06); }
+
+// Banister/Coggan impulse-response approximation.
+// Weekly hours × intensity factor → weekly TSS → flat daily load per week.
+// CTL: 42-day EWA (fitness). ATL: 7-day EWA (fatigue). TSB = CTL − ATL.
+function trainingForm(weeklyHours, tssPerHour) {
+  let ctl = 0, atl = 0;
+  const firstDaily = (weeklyHours[0] * tssPerHour) / 7;
+  ctl = atl = firstDaily; // seed with steady-state of week 1 so 6 weeks of data is meaningful
+  for (const hours of weeklyHours) {
+    const daily = (hours * tssPerHour) / 7;
+    for (let d = 0; d < 7; d++) {
+      ctl += (daily - ctl) / 42;
+      atl += (daily - atl) / 7;
+    }
+  }
+  return { ctl, atl, tsb: ctl - atl };
+}
+
+// Form band → verdict + prediction adjustment (±1.5% max, deliberately modest).
+function verdictFor(tsb, ctl) {
+  if (ctl < 20) return { cls: "warn", adj: 1.015, label: "Base too thin",
+    why: "Your chronic load is low for racing. The prediction assumes fitness your training history doesn't yet show — build 4–6 more steady weeks before trusting it." };
+  if (tsb > 15) return { cls: "warn", adj: 1.005, label: "Fresh — maybe too fresh",
+    why: "Big positive form usually means you've backed off long enough to start detraining. Fine for race week; a red flag if it's been like this for a while." };
+  if (tsb >= 5) return { cls: "good", adj: 0.985, label: "Race ready",
+    why: "Fitness is banked and fatigue has cleared — the classic taper window. This is the form band where breakthrough races happen." };
+  if (tsb >= -10) return { cls: "warn", adj: 1.0, label: "Carrying fatigue",
+    why: "You're training through — normal mid-block, but race day on these legs costs time. A 7–10 day taper would move you into the ready zone." };
+  return { cls: "bad", adj: 1.015, label: "Overreached",
+    why: "Fatigue is far ahead of fitness. Racing now risks a bad day (or worse, injury). Cut volume ~40% for a week and re-check." };
+}
+
+// ---------- wire up ----------
+const DEFAULT_WEEKS = [5, 6, 6.5, 7, 6, 4.5];
+const weeksEl = $("weeks");
+DEFAULT_WEEKS.forEach((v, i) => {
+  const div = document.createElement("div");
+  div.innerHTML = `<span class="lbl">W${i + 1}</span><input type="number" min="0" max="40" step="0.5" value="${v}" id="w${i}">`;
+  weeksEl.appendChild(div);
+});
+
+function update() {
+  const t1 = parseTime($("rtime").value);
+  const d1 = parseFloat($("rdist").value), d2 = parseFloat($("tdist").value);
+  const tssHr = parseFloat($("intensity").value);
+  const hours = DEFAULT_WEEKS.map((_, i) => parseFloat($("w" + i).value) || 0);
+  $("tname").textContent = NAMES[$("tdist").value];
+
+  if (t1 === null || t1 <= 0) {
+    $("ptime").textContent = "--:--";
+    $("ppace").textContent = "enter a finish time like 48:30 or 1:45:00";
+    return;
+  }
+
+  const form = trainingForm(hours, tssHr);
+  const v = verdictFor(form.tsb, form.ctl);
+  const pred = riegel(t1, d1, d2) * v.adj;
+
+  $("ptime").textContent = fmtTime(pred);
+  $("ppace").textContent = fmtTime(pred / d2) + " /km";
+  $("ctl").textContent = form.ctl.toFixed(0);
+  $("atl").textContent = form.atl.toFixed(0);
+  $("tsb").textContent = (form.tsb >= 0 ? "+" : "") + form.tsb.toFixed(0);
+  const vd = $("verdict");
+  vd.textContent = v.label;
+  vd.className = "verdict " + v.cls;
+  $("why").textContent = v.why;
+}
+
+document.querySelectorAll("input, select").forEach(el => el.addEventListener("input", update));
+update();
+</script>
+</body>
+</html>
